@@ -17,7 +17,7 @@ const ADMIN_USER = "Dhanshree@admin";
 const ADMIN_PASS = "Dhanshree010@310504";
 
 // ─── BACKEND API CONFIGURATION ────────────────────────────────────────────────
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || (window.location.hostname === "localhost" ? "http://localhost:5000" : "");
 
 // Helper: sync portfolio content to MongoDB backend
 async function syncContentToBackend(allData) {
