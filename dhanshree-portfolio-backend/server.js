@@ -5,19 +5,19 @@
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 require("dotenv").config();
-const express  = require("express");
+const express = require("express");
 const mongoose = require("mongoose");
-const cors     = require("cors");
+const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 const nodemailer = require("nodemailer");
 
 const app = express();
 
 // ── MIDDLEWARE ────────────────────────────────────────────────────────────────
-app.use(express.json({ limit: "10kb" }));
+app.use(express.json({ limit: "2mb" }));
 app.use(cors({
   origin: process.env.FRONTEND_URL || "*",
-  methods: ["GET", "POST"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   credentials: true,
 }));
 
@@ -38,16 +38,29 @@ mongoose.connect(process.env.MONGODB_URI)
 
 // ── SCHEMAS ───────────────────────────────────────────────────────────────────
 const messageSchema = new mongoose.Schema({
-  name:      { type: String, required: true, trim: true, maxlength: 100 },
-  email:     { type: String, required: true, trim: true, lowercase: true },
-  subject:   { type: String, required: true, trim: true, maxlength: 200 },
-  message:   { type: String, required: true, trim: true, maxlength: 2000 },
-  ip:        { type: String },
+  name: { type: String, required: true, trim: true, maxlength: 100 },
+  email: { type: String, required: true, trim: true, lowercase: true },
+  subject: { type: String, required: true, trim: true, maxlength: 200 },
+  message: { type: String, required: true, trim: true, maxlength: 2000 },
+  ip: { type: String },
   createdAt: { type: Date, default: Date.now },
-  read:      { type: Boolean, default: false },
+  read: { type: Boolean, default: false },
 });
 
 const Message = mongoose.model("Message", messageSchema);
+
+const portfolioContentSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true, default: "main" },
+  skills: { type: Array, default: undefined },
+  projects: { type: Array, default: undefined },
+  exp: { type: Array, default: undefined },
+  certs: { type: Array, default: undefined },
+  achs: { type: Array, default: undefined },
+  resume: { type: Array, default: undefined },
+  updatedAt: { type: Date, default: Date.now }
+});
+
+const PortfolioContent = mongoose.model("PortfolioContent", portfolioContentSchema);
 
 // ── EMAIL HELPER (optional) ───────────────────────────────────────────────────
 async function sendNotificationEmail(data) {
@@ -99,11 +112,11 @@ app.post("/api/contact", contactLimiter, async (req, res) => {
 
     // Save to MongoDB
     const msg = await Message.create({
-      name:    name.trim(),
-      email:   email.trim().toLowerCase(),
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
       subject: subject.trim(),
       message: message.trim(),
-      ip:      req.ip,
+      ip: req.ip,
     });
 
     // Send email notification (non-blocking)
@@ -128,6 +141,7 @@ app.get("/api/messages", async (req, res) => {
     const messages = await Message.find().sort({ createdAt: -1 }).lean();
     res.json({ success: true, count: messages.length, messages });
   } catch (err) {
+    console.error("Get messages error:", err);
     res.status(500).json({ success: false, error: "Server error" });
   }
 });
@@ -138,16 +152,55 @@ app.patch("/api/messages/:id/read", async (req, res) => {
     await Message.findByIdAndUpdate(req.params.id, { read: true });
     res.json({ success: true });
   } catch (err) {
+    console.error("Mark read error:", err);
     res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+// ── PORTFOLIO CONTENT SYNC ENDPOINTS ──────────────────────────────────────────
+// GET /api/content – retrieve live portfolio data from MongoDB
+app.get("/api/content", async (req, res) => {
+  try {
+    let content = await PortfolioContent.findOne({ key: "main" }).lean();
+    if (!content) {
+      return res.json({ success: true, content: null });
+    }
+    return res.json({ success: true, content });
+  } catch (err) {
+    console.error("GET /api/content error:", err);
+    return res.status(500).json({ success: false, error: "Failed to fetch content" });
+  }
+});
+
+// PUT /api/content – update and save live portfolio data to MongoDB
+app.put("/api/content", async (req, res) => {
+  try {
+    const { skills, projects, exp, certs, achs, resume } = req.body;
+    const updateData = { updatedAt: new Date() };
+    if (skills) updateData.skills = skills;
+    if (projects) updateData.projects = projects;
+    if (exp) updateData.exp = exp;
+    if (certs) updateData.certs = certs;
+    if (achs) updateData.achs = achs;
+    if (resume) updateData.resume = resume;
+
+    const content = await PortfolioContent.findOneAndUpdate(
+      { key: "main" },
+      { $set: updateData },
+      { new: true, upsert: true, runValidators: true }
+    );
+    return res.json({ success: true, message: "Portfolio content updated and synced successfully!", content });
+  } catch (err) {
+    console.error("PUT /api/content error:", err);
+    return res.status(500).json({ success: false, error: "Failed to save content" });
   }
 });
 
 // 404 fallback
 app.use((_, res) => res.status(404).json({ error: "Route not found" }));
-
 // Error handler
-app.use((err, _, res, __) => {
-  console.error(err);
+app.use((err, _req, res, _next) => {
+  console.error("Server error handler:", err);
   res.status(500).json({ error: "Something went wrong" });
 });
 

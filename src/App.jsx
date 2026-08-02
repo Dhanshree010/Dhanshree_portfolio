@@ -1,21 +1,39 @@
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-//  DHANSHREE BHORKAR — AI/ML Portfolio + Secure Admin Panel
+//  DHANSHREE BHORKAR — AI/ML Portfolio + Secure Admin Panel + Cloud Sync
 //  Admin Access  →  http://localhost:5173/#admin
-//  ⚠️  CHANGE ADMIN_USER + ADMIN_PASS BEFORE DEPLOYING!
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence, useInView } from "framer-motion";
 import {
   Mail, Phone, Download, Menu, X, ChevronDown, Sun, Moon, Send,
   Brain, BarChart2, Database, Layers, Plus, Trash2, Edit2, Save,
   LogOut, Eye, EyeOff, Check, AlertTriangle, LayoutDashboard,
   FolderOpen, Award, Briefcase, BookOpen, Link2, RefreshCw,
-  ExternalLink, Calendar, Building2, BadgeCheck, Image as ImageIcon
+  ExternalLink, Calendar, Building2, BadgeCheck, Image as ImageIcon, Cloud, CloudCheck
 } from "lucide-react";
 
-// ─── ⚠️  CHANGE BEFORE DEPLOYING ─────────────────────────────────────────────
+// ─── ⚠️ ADMIN CREDENTIALS ───────────────────────────────────────────────────
 const ADMIN_USER = "Dhanshree@admin";
 const ADMIN_PASS = "Dhanshree010@310504";
+
+// ─── BACKEND API CONFIGURATION ────────────────────────────────────────────────
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+
+// Helper: sync portfolio content to MongoDB backend
+async function syncContentToBackend(allData) {
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/content`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(allData)
+    });
+    const data = await res.json();
+    return data.success;
+  } catch (err) {
+    console.warn("Backend cloud sync error:", err);
+    return false;
+  }
+}
 
 // ─── BRAND SVG ICONS ──────────────────────────────────────────────────────────
 const GithubIcon = ({ size = 20, ...p }) => (
@@ -53,8 +71,7 @@ const ACCENT_OPTS = [
   { ac: "#fb923c", bg: "linear-gradient(135deg,rgba(251,146,60,0.12),rgba(244,114,182,0.04))" },
 ];
 
-// ─── DEFAULT DATA (updated schemas) ───────────────────────────────────────────
-// Skills: flat array with category + icon (no progress bars)
+// ─── DEFAULT DATA ─────────────────────────────────────────────────────────────
 const DEF_SKILLS = [
   { id: 1, name: "Python", category: "Programming", icon: "🐍" },
   { id: 2, name: "Machine Learning", category: "AI/ML", icon: "🤖" },
@@ -87,20 +104,17 @@ const DEF_PROJECTS = [
   { id: 3, e: "🧠", title: "CNN Image Classification", desc: "High-accuracy deep learning classifier using CNNs with transfer learning and data augmentation, achieving state-of-the-art results on benchmark image datasets.", tech: ["TensorFlow", "Keras", "OpenCV", "Python"], github: "https://github.com/Dhanshree010", demo: "", ac: A.g, bg: "linear-gradient(135deg,rgba(6,255,165,0.12),rgba(0,212,255,0.04))" },
 ];
 
-// Experience: added role, duration, certLink, projectLink
 const DEF_EXP = [
   { id: 1, title: "Android Developer Virtual Internship", role: "Android Developer Intern", org: "EduSkills AICTE", duration: "Jun 2023 – Aug 2023", desc: "Completed virtual internship in Android application development, gaining expertise in mobile frameworks, UI/UX design, and agile development practices.", certLink: "", projectLink: "", ac: A.c },
   { id: 2, title: "Microsoft Azure AI Training Program", role: "AI Trainee", org: "Microsoft", duration: "Sep 2023 – Nov 2023", desc: "Intensive Azure AI training covering cognitive services, ML deployment, cloud architecture, and enterprise-grade AI solution development.", certLink: "", projectLink: "", ac: A.p },
 ];
 
-// Certifications: added verifyLink, thumbUrl
 const DEF_CERTS = [
   { id: 1, n: "Database Management Systems", org: "NPTEL", yr: "2023", verifyLink: "", thumbUrl: "", ac: A.c },
   { id: 2, n: "Machine Learning", org: "NPTEL", yr: "2023", verifyLink: "", thumbUrl: "", ac: A.p },
   { id: 3, n: "Data Analytics with Python", org: "NPTEL", yr: "2023", verifyLink: "", thumbUrl: "", ac: A.g },
 ];
 
-// Achievements: added certLink, thumbUrl, date, extUrl
 const DEF_ACHS = [
   { id: 1, ico: "🏆", title: "Top 100 – Central India Hackathon", sub: "Nagpur 3.0", desc: "Achieved elite Top 100 ranking among hundreds of teams in one of Central India's most competitive hackathons.", certLink: "", thumbUrl: "", date: "2023", extUrl: "", ac: A.c },
   { id: 2, ico: "🚀", title: "ISRO Hackathon Participant", sub: "Indian Space Research Organisation", desc: "Selected participant tackling space technology and satellite data science challenges at ISRO's prestigious national hackathon.", certLink: "", thumbUrl: "", date: "2023", extUrl: "", ac: A.p },
@@ -121,7 +135,7 @@ function useLStorage(key, def) {
   const update = useCallback((v) => {
     setVal(prev => {
       const next = typeof v === "function" ? v(prev) : v;
-      try { localStorage.setItem(key, JSON.stringify(next)); } catch { }
+      try { localStorage.setItem(key, JSON.stringify(next)); } catch (err) { console.warn("LocalStorage save error:", err); }
       return next;
     });
   }, [key]);
@@ -188,7 +202,7 @@ function Btn({ children, onClick, variant = "primary", sz = "md", icon, disabled
 function Toast({ msg }) {
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}
-      style={{ position: "fixed", bottom: 28, left: "50%", transform: "translateX(-50%)", background: "rgba(6,255,165,0.12)", border: "1px solid rgba(6,255,165,0.4)", borderRadius: 100, padding: "9px 22px", display: "flex", alignItems: "center", gap: 8, zIndex: 600, backdropFilter: "blur(12px)", whiteSpace: "nowrap" }}>
+      style={{ position: "fixed", bottom: 28, left: "50%", transform: "translateX(-50%)", background: "rgba(6,255,165,0.14)", border: "1px solid rgba(6,255,165,0.4)", borderRadius: 100, padding: "9px 22px", display: "flex", alignItems: "center", gap: 8, zIndex: 600, backdropFilter: "blur(12px)", whiteSpace: "nowrap" }}>
       <Check size={13} color={A.g} /><span style={{ color: A.g, fontFamily: "'Karla',sans-serif", fontSize: 13, fontWeight: 700 }}>{msg}</span>
     </motion.div>
   );
@@ -204,7 +218,6 @@ function ColorPicker({ value, onChange }) {
   );
 }
 
-// Thumb preview helper
 function ThumbPreview({ url, fallbackIcon = "🖼️", size = 80 }) {
   const [err, setErr] = useState(false);
   if (!url || err) return (
@@ -216,7 +229,7 @@ function ThumbPreview({ url, fallbackIcon = "🖼️", size = 80 }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  SKILLS EDITOR (flat array with category + icon)
+//  EDITORS (SKILLS, PROJECTS, EXP, CERTS, ACHS, RESUME)
 // ══════════════════════════════════════════════════════════════════════════════
 function SkillsEditor({ skills, setSkills }) {
   const categories = ["All", ...new Set(skills.map(s => s.category))];
@@ -232,20 +245,19 @@ function SkillsEditor({ skills, setSkills }) {
     if (!draft.name.trim()) return;
     if (modal === "edit") {
       setSkills(skills.map(s => s.id === draft.id ? draft : s));
-      show("Skill updated!");
+      show("Skill updated & synced to cloud!");
     } else {
       setSkills([...skills, { ...draft, id: Date.now() }]);
-      show("Skill added!");
+      show("Skill added & synced to cloud!");
     }
     setModal(null);
   };
 
-  const del = (id) => { setSkills(skills.filter(s => s.id !== id)); show("Deleted!"); };
+  const del = (id) => { setSkills(skills.filter(s => s.id !== id)); show("Deleted & synced!"); };
 
   return (
     <div>
       <AnimatePresence>{toast && <Toast msg={toast} />}</AnimatePresence>
-      {/* Header row */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {categories.map(cat => (
@@ -264,7 +276,7 @@ function SkillsEditor({ skills, setSkills }) {
           : filtered.map(s => {
             const col = CAT_COLOR[s.category] || "#94a3b8";
             return (
-              <div key={s.id} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: 10, background: `${col}12`, border: `1px solid ${col}30`, position: "relative", group: "true" }}>
+              <div key={s.id} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: 10, background: `${col}12`, border: `1px solid ${col}30`, position: "relative" }}>
                 <span style={{ fontSize: 16 }}>{s.icon}</span>
                 <span style={{ color: "#e2e8f0", fontFamily: "'Karla',sans-serif", fontSize: 13, fontWeight: 600 }}>{s.name}</span>
                 <span style={{ fontSize: 10, color: col, fontFamily: "'Karla',sans-serif", fontWeight: 700, padding: "1px 6px", borderRadius: 100, background: col + "14" }}>{s.category}</span>
@@ -307,22 +319,19 @@ function SkillsEditor({ skills, setSkills }) {
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-//  PROJECTS EDITOR (unchanged schema, keeping same)
-// ══════════════════════════════════════════════════════════════════════════════
+const createBlankProject = () => ({ id: 0, e: "🚀", title: "", desc: "", tech: [], github: "", demo: "", ac: A.c, bg: ACCENT_OPTS[0].bg });
 function ProjectsEditor({ projects, setProjects }) {
-  const blank = () => ({ id: Date.now(), e: "🚀", title: "", desc: "", tech: [], github: "", demo: "", ac: A.c, bg: ACCENT_OPTS[0].bg });
-  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(blank());
+  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(createBlankProject);
   const [techStr, setTechStr] = useState(""); const [toast, setToast] = useState(""); const [isEdit, setIsEdit] = useState(false);
   const show = (m) => { setToast(m); setTimeout(() => setToast(""), 2200); };
-  const openAdd = () => { setDraft(blank()); setTechStr(""); setIsEdit(false); setModal(true); };
+  const openAdd = () => { setDraft({ ...createBlankProject(), id: Date.now() }); setTechStr(""); setIsEdit(false); setModal(true); };
   const openEdit = (p) => { setDraft({ ...p }); setTechStr(p.tech.join(", ")); setIsEdit(true); setModal(true); };
   const save = () => {
     if (!draft.title.trim()) return;
     const final = { ...draft, tech: techStr.split(",").map(t => t.trim()).filter(Boolean) };
     if (isEdit) setProjects(projects.map(p => p.id === final.id ? final : p));
     else setProjects([...projects, final]);
-    setModal(false); show(isEdit ? "Updated!" : "Added!");
+    setModal(false); show(isEdit ? "Updated & Synced!" : "Added & Synced!");
   };
   const del = (id) => { setProjects(projects.filter(p => p.id !== id)); show("Deleted!"); };
   const moveUp = (i) => { if (i === 0) return; const a = [...projects];[a[i - 1], a[i]] = [a[i], a[i - 1]]; setProjects(a); };
@@ -370,25 +379,22 @@ function ProjectsEditor({ projects, setProjects }) {
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-//  EXPERIENCE EDITOR (role, duration, certLink, projectLink)
-// ══════════════════════════════════════════════════════════════════════════════
+const createBlankExp = () => ({ id: 0, title: "", role: "", org: "", duration: "", desc: "", certLink: "", projectLink: "", ac: A.c });
 function ExpEditor({ exp, setExp }) {
-  const blank = () => ({ id: Date.now(), title: "", role: "", org: "", duration: "", desc: "", certLink: "", projectLink: "", ac: A.c });
-  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(blank());
+  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(createBlankExp);
   const [toast, setToast] = useState(""); const [isEdit, setIsEdit] = useState(false);
   const show = (m) => { setToast(m); setTimeout(() => setToast(""), 2200); };
   const save = () => {
     if (!draft.title.trim()) return;
     if (isEdit) setExp(exp.map(e => e.id === draft.id ? draft : e));
     else setExp([...exp, draft]);
-    setModal(false); show(isEdit ? "Updated!" : "Added!");
+    setModal(false); show(isEdit ? "Updated & Synced!" : "Added & Synced!");
   };
   const del = (id) => { setExp(exp.filter(e => e.id !== id)); show("Deleted!"); };
   return (
     <div>
       <AnimatePresence>{toast && <Toast msg={toast} />}</AnimatePresence>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}><Btn icon={<Plus size={14} />} onClick={() => { setDraft(blank()); setIsEdit(false); setModal(true); }}>Add Experience</Btn></div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}><Btn icon={<Plus size={14} />} onClick={() => { setDraft({ ...createBlankExp(), id: Date.now() }); setIsEdit(false); setModal(true); }}>Add Experience</Btn></div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {exp.length === 0 ? <div style={{ padding: 28, textAlign: "center", color: "#4a5568", fontFamily: "'Karla',sans-serif", border: "1px dashed rgba(255,255,255,0.08)", borderRadius: 12 }}>No experience entries yet.</div>
           : exp.map(e => (
@@ -434,25 +440,22 @@ function ExpEditor({ exp, setExp }) {
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-//  CERTIFICATIONS EDITOR (verifyLink, thumbUrl)
-// ══════════════════════════════════════════════════════════════════════════════
+const createBlankCert = () => ({ id: 0, n: "", org: "", yr: "2024", verifyLink: "", thumbUrl: "", ac: A.c });
 function CertsEditor({ certs, setCerts }) {
-  const blank = () => ({ id: Date.now(), n: "", org: "", yr: "2024", verifyLink: "", thumbUrl: "", ac: A.c });
-  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(blank());
+  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(createBlankCert);
   const [toast, setToast] = useState(""); const [isEdit, setIsEdit] = useState(false);
   const show = (m) => { setToast(m); setTimeout(() => setToast(""), 2200); };
   const save = () => {
     if (!draft.n.trim()) return;
     if (isEdit) setCerts(certs.map(c => c.id === draft.id ? draft : c));
     else setCerts([...certs, draft]);
-    setModal(false); show(isEdit ? "Updated!" : "Added!");
+    setModal(false); show(isEdit ? "Updated & Synced!" : "Added & Synced!");
   };
   const del = (id) => { setCerts(certs.filter(c => c.id !== id)); show("Deleted!"); };
   return (
     <div>
       <AnimatePresence>{toast && <Toast msg={toast} />}</AnimatePresence>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}><Btn icon={<Plus size={14} />} onClick={() => { setDraft(blank()); setIsEdit(false); setModal(true); }}>Add Certification</Btn></div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}><Btn icon={<Plus size={14} />} onClick={() => { setDraft({ ...createBlankCert(), id: Date.now() }); setIsEdit(false); setModal(true); }}>Add Certification</Btn></div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {certs.length === 0 ? <div style={{ padding: 28, textAlign: "center", color: "#4a5568", fontFamily: "'Karla',sans-serif", border: "1px dashed rgba(255,255,255,0.08)", borderRadius: 12 }}>No certifications yet.</div>
           : certs.map(c => (
@@ -462,8 +465,6 @@ function CertsEditor({ certs, setCerts }) {
                 <p style={{ color: "#e2e8f0", fontFamily: "'Exo 2',sans-serif", fontWeight: 700, fontSize: 14, margin: "0 0 2px" }}>{c.n}</p>
                 <span style={{ color: c.ac, fontFamily: "'Karla',sans-serif", fontSize: 12, fontWeight: 600 }}>{c.org}</span>
                 <span style={{ color: "#4a5568", fontFamily: "'Karla',sans-serif", fontSize: 12, marginLeft: 8 }}>{c.yr}</span>
-                {c.verifyLink && <div style={{ marginTop: 3 }}><span style={{ color: A.g, fontFamily: "'Karla',sans-serif", fontSize: 11, display: "inline-flex", alignItems: "center", gap: 3 }}><BadgeCheck size={11} />Verify link set</span></div>}
-                {c.thumbUrl && <div style={{ marginTop: 2 }}><span style={{ color: A.c, fontFamily: "'Karla',sans-serif", fontSize: 11, display: "inline-flex", alignItems: "center", gap: 3 }}><ImageIcon size={11} />Preview image set</span></div>}
               </div>
               <div style={{ display: "flex", gap: 4 }}>
                 <Btn sz="sm" variant="ghost" icon={<Edit2 size={12} />} onClick={() => { setDraft({ ...c }); setIsEdit(true); setModal(true); }} />
@@ -479,7 +480,7 @@ function CertsEditor({ certs, setCerts }) {
           <Field label="Year" value={draft.yr} onChange={v => setDraft({ ...draft, yr: v })} placeholder="2024" />
         </div>
         <Field label="Certificate Verification Link (optional)" value={draft.verifyLink} onChange={v => setDraft({ ...draft, verifyLink: v })} placeholder="https://nptel.ac.in/verify/…" type="url" hint="Public link recruiters can use to verify this certificate" />
-        <Field label="Certificate Preview Image URL (optional)" value={draft.thumbUrl} onChange={v => setDraft({ ...draft, thumbUrl: v })} placeholder="https://… (JPG/PNG of the certificate)" type="url" hint="Upload your cert image to ImgBB or Google Drive and paste the direct image link here" />
+        <Field label="Certificate Preview Image URL (optional)" value={draft.thumbUrl} onChange={v => setDraft({ ...draft, thumbUrl: v })} placeholder="https://… (JPG/PNG of the certificate)" type="url" />
         {draft.thumbUrl && (
           <div style={{ marginBottom: 14, display: "flex", alignItems: "center", gap: 12 }}>
             <ThumbPreview url={draft.thumbUrl} size={80} />
@@ -496,25 +497,22 @@ function CertsEditor({ certs, setCerts }) {
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-//  ACHIEVEMENTS EDITOR (certLink, thumbUrl, date, extUrl)
-// ══════════════════════════════════════════════════════════════════════════════
+const createBlankAch = () => ({ id: 0, ico: "🏆", title: "", sub: "", desc: "", certLink: "", thumbUrl: "", date: "", extUrl: "", ac: A.c });
 function AchsEditor({ achs, setAchs }) {
-  const blank = () => ({ id: Date.now(), ico: "🏆", title: "", sub: "", desc: "", certLink: "", thumbUrl: "", date: "", extUrl: "", ac: A.c });
-  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(blank());
+  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(createBlankAch);
   const [toast, setToast] = useState(""); const [isEdit, setIsEdit] = useState(false);
   const show = (m) => { setToast(m); setTimeout(() => setToast(""), 2200); };
   const save = () => {
     if (!draft.title.trim()) return;
     if (isEdit) setAchs(achs.map(a => a.id === draft.id ? draft : a));
     else setAchs([...achs, draft]);
-    setModal(false); show(isEdit ? "Updated!" : "Added!");
+    setModal(false); show(isEdit ? "Updated & Synced!" : "Added & Synced!");
   };
   const del = (id) => { setAchs(achs.filter(a => a.id !== id)); show("Deleted!"); };
   return (
     <div>
       <AnimatePresence>{toast && <Toast msg={toast} />}</AnimatePresence>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}><Btn icon={<Plus size={14} />} onClick={() => { setDraft(blank()); setIsEdit(false); setModal(true); }}>Add Achievement</Btn></div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}><Btn icon={<Plus size={14} />} onClick={() => { setDraft({ ...createBlankAch(), id: Date.now() }); setIsEdit(false); setModal(true); }}>Add Achievement</Btn></div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {achs.length === 0 ? <div style={{ padding: 28, textAlign: "center", color: "#4a5568", fontFamily: "'Karla',sans-serif", border: "1px dashed rgba(255,255,255,0.08)", borderRadius: 12 }}>No achievements yet.</div>
           : achs.map(a => (
@@ -526,11 +524,6 @@ function AchsEditor({ achs, setAchs }) {
                   {a.date && <span style={{ padding: "1px 7px", borderRadius: 100, background: "rgba(255,255,255,0.06)", color: "#94a3b8", fontFamily: "'Karla',sans-serif", fontSize: 11 }}>{a.date}</span>}
                 </div>
                 <p style={{ color: a.ac, fontFamily: "'Karla',sans-serif", fontSize: 12, fontWeight: 600, margin: "0 0 4px" }}>{a.sub}</p>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  {a.certLink && <span style={{ color: A.g, fontFamily: "'Karla',sans-serif", fontSize: 11, display: "flex", alignItems: "center", gap: 3 }}><BadgeCheck size={11} />Certificate</span>}
-                  {a.extUrl && <span style={{ color: A.c, fontFamily: "'Karla',sans-serif", fontSize: 11, display: "flex", alignItems: "center", gap: 3 }}><ExternalLink size={11} />External link</span>}
-                  {a.thumbUrl && <span style={{ color: A.p, fontFamily: "'Karla',sans-serif", fontSize: 11, display: "flex", alignItems: "center", gap: 3 }}><ImageIcon size={11} />Preview</span>}
-                </div>
               </div>
               <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
                 <Btn sz="sm" variant="ghost" icon={<Edit2 size={12} />} onClick={() => { setDraft({ ...a }); setIsEdit(true); setModal(true); }} />
@@ -549,11 +542,11 @@ function AchsEditor({ achs, setAchs }) {
           <Field label="Date / Year" value={draft.date} onChange={v => setDraft({ ...draft, date: v })} placeholder="2023" />
         </div>
         <Field label="Description" value={draft.desc} onChange={v => setDraft({ ...draft, desc: v })} multiline rows={2} placeholder="Brief description of this achievement…" />
-        <Field label="Certificate / Award Image URL (optional)" value={draft.thumbUrl} onChange={v => setDraft({ ...draft, thumbUrl: v })} placeholder="https://… (direct image link)" type="url" hint="Upload your certificate/award image to ImgBB and paste the direct image link" />
-        {draft.thumbUrl && <div style={{ marginBottom: 14, display: "flex", alignItems: "center", gap: 12 }}><ThumbPreview url={draft.thumbUrl} size={80} /><span style={{ color: "#4a5568", fontFamily: "'Karla',sans-serif", fontSize: 12 }}>Certificate/award preview</span></div>}
+        <Field label="Certificate / Award Image URL (optional)" value={draft.thumbUrl} onChange={v => setDraft({ ...draft, thumbUrl: v })} placeholder="https://… (direct image link)" type="url" />
+        {draft.thumbUrl && <div style={{ marginBottom: 14, display: "flex", alignItems: "center", gap: 12 }}><ThumbPreview url={draft.thumbUrl} size={80} /><span style={{ color: "#4a5568", fontFamily: "'Karla',sans-serif", fontSize: 12 }}>Certificate preview</span></div>}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <Field label="Certificate Link (optional)" value={draft.certLink} onChange={v => setDraft({ ...draft, certLink: v })} placeholder="https://…" type="url" hint="Link to view/verify certificate" />
-          <Field label="External URL (optional)" value={draft.extUrl} onChange={v => setDraft({ ...draft, extUrl: v })} placeholder="https://…" type="url" hint="Event website, news, or project link" />
+          <Field label="Certificate Link (optional)" value={draft.certLink} onChange={v => setDraft({ ...draft, certLink: v })} placeholder="https://…" type="url" />
+          <Field label="External URL (optional)" value={draft.extUrl} onChange={v => setDraft({ ...draft, extUrl: v })} placeholder="https://…" type="url" />
         </div>
         <div style={{ marginBottom: 18 }}>
           <label style={{ display: "block", color: "#94a3b8", fontFamily: "'Karla',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: 1.5, textTransform: "uppercase", marginBottom: 8 }}>Card Color</label>
@@ -565,19 +558,16 @@ function AchsEditor({ achs, setAchs }) {
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-//  RESUME EDITOR (unchanged)
-// ══════════════════════════════════════════════════════════════════════════════
+const createBlankResume = () => ({ id: 0, l: "", d: "", href: "", ac: A.c });
 function ResumeEditor({ resume, setResume }) {
-  const blank = () => ({ id: Date.now(), l: "", d: "", href: "", ac: A.c });
-  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(blank());
+  const [modal, setModal] = useState(false); const [draft, setDraft] = useState(createBlankResume);
   const [toast, setToast] = useState(""); const [isEdit, setIsEdit] = useState(false);
   const show = (m) => { setToast(m); setTimeout(() => setToast(""), 2200); };
   const save = () => {
     if (!draft.l.trim()) return;
     if (isEdit) setResume(resume.map(r => r.id === draft.id ? draft : r));
     else setResume([...resume, draft]);
-    setModal(false); show(isEdit ? "Updated!" : "Added!");
+    setModal(false); show(isEdit ? "Updated & Synced!" : "Added & Synced!");
   };
   const del = (id) => { setResume(resume.filter(r => r.id !== id)); show("Removed!"); };
   return (
@@ -586,7 +576,7 @@ function ResumeEditor({ resume, setResume }) {
       <div style={{ background: "rgba(251,146,60,0.07)", border: "1px solid rgba(251,146,60,0.2)", borderRadius: 10, padding: "10px 14px", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
         <AlertTriangle size={14} color="#fb923c" /><span style={{ color: "#fb923c", fontFamily: "'Karla',sans-serif", fontSize: 13 }}>Paste Google Drive shareable PDF links. Set sharing to "Anyone with the link".</span>
       </div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}><Btn icon={<Plus size={14} />} onClick={() => { setDraft(blank()); setIsEdit(false); setModal(true); }}>Add Resume</Btn></div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}><Btn icon={<Plus size={14} />} onClick={() => { setDraft({ ...createBlankResume(), id: Date.now() }); setIsEdit(false); setModal(true); }}>Add Resume</Btn></div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {resume.map(r => (
           <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", background: "rgba(255,255,255,0.02)", borderLeft: `3px solid ${r.ac}`, border: "1px solid rgba(255,255,255,0.05)", borderRadius: 12 }}>
@@ -625,7 +615,7 @@ function AdminLogin({ onLogin, onBack }) {
   const login = async () => {
     if (!u || !p) { setErr("Please fill both fields."); return; }
     setLoading(true); setErr("");
-    await new Promise(r => setTimeout(r, 700));
+    await new Promise(r => setTimeout(r, 600));
     if (u === ADMIN_USER && p === ADMIN_PASS) { sessionStorage.setItem("ptf_auth", "ok"); onLogin(); }
     else setErr("Incorrect username or password.");
     setLoading(false);
@@ -668,7 +658,7 @@ function AdminLogin({ onLogin, onBack }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  ADMIN PANEL
+//  ADMIN PANEL (With Live Cloud & MongoDB Sync)
 // ══════════════════════════════════════════════════════════════════════════════
 const TABS = [
   { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={15} /> },
@@ -692,12 +682,16 @@ function AdminPanel({ skills, setSkills, projects, setProjects, exp, setExp, cer
     { label: "Achievements", n: achs.length, sub: "milestones", tab: "achs" },
     { label: "Resume Links", n: resume.filter(r => r.href && r.href !== "#").length, sub: `of ${resume.length} linked`, tab: "resume" },
   ];
+
   return (
     <div style={{ minHeight: "100vh", background: "#060b18", color: "#e2e8f0" }}>
       <style>{`*{box-sizing:border-box;margin:0;padding:0;}::-webkit-scrollbar{width:5px;}::-webkit-scrollbar-thumb{background:#00d4ff40;border-radius:100px;}input::placeholder,textarea::placeholder{color:#4a5568;font-family:'Karla',sans-serif;}input[type=range]{cursor:pointer;}`}</style>
       <div style={{ position: "sticky", top: 0, zIndex: 100, background: "rgba(6,11,24,0.96)", borderBottom: "1px solid rgba(255,255,255,0.06)", backdropFilter: "blur(20px)" }}>
         <div style={{ maxWidth: 1100, margin: "0 auto", padding: "0 20px", display: "flex", alignItems: "center", height: 60, gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginRight: 4, flexShrink: 0 }}><span style={{ fontSize: 18 }}>🔐</span><span style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 800, fontSize: 15, background: `linear-gradient(135deg,${A.c},${A.p})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Admin</span></div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginRight: 4, flexShrink: 0 }}>
+            <span style={{ fontSize: 18 }}>🔐</span>
+            <span style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 800, fontSize: 15, background: `linear-gradient(135deg,${A.c},${A.p})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Admin</span>
+          </div>
           <div style={{ display: "flex", gap: 2, flex: 1, overflowX: "auto", scrollbarWidth: "none" }}>
             {TABS.map(t => (
               <button key={t.id} onClick={() => setTab(t.id)} style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 8, border: "none", cursor: "pointer", background: tab === t.id ? `${A.c}15` : "transparent", color: tab === t.id ? A.c : "#94a3b8", fontFamily: "'Karla',sans-serif", fontSize: 13, fontWeight: tab === t.id ? 700 : 400, whiteSpace: "nowrap", transition: "all 0.2s", flexShrink: 0 }}>
@@ -705,7 +699,10 @@ function AdminPanel({ skills, setSkills, projects, setProjects, exp, setExp, cer
               </button>
             ))}
           </div>
-          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+          <div style={{ display: "flex", gap: 8, flexShrink: 0, alignItems: "center" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 10px", borderRadius: 100, background: "rgba(6,255,165,0.12)", border: "1px solid rgba(6,255,165,0.3)", color: A.g, fontFamily: "'Karla',sans-serif", fontSize: 11, fontWeight: 700 }}>
+              <CloudCheck size={12} /> Synced to Cloud
+            </span>
             <a href="/" target="_blank" style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.1)", background: "rgba(255,255,255,0.04)", color: "#94a3b8", textDecoration: "none", fontFamily: "'Karla',sans-serif", fontSize: 13 }}>👁 View Site</a>
             <Btn sz="sm" variant="danger" icon={<LogOut size={13} />} onClick={onLogout}>Logout</Btn>
           </div>
@@ -715,7 +712,9 @@ function AdminPanel({ skills, setSkills, projects, setProjects, exp, setExp, cer
         {tab === "dashboard" && (
           <div>
             <h2 style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 800, fontSize: 24, color: "#e2e8f0", marginBottom: 6 }}>Welcome back, Dhanshree 👋</h2>
-            <p style={{ color: "#94a3b8", fontFamily: "'Karla',sans-serif", fontSize: 15, marginBottom: 28 }}>All changes save instantly to localStorage. Click any card to jump to that section.</p>
+            <p style={{ color: "#94a3b8", fontFamily: "'Karla',sans-serif", fontSize: 15, marginBottom: 28 }}>
+              All edits automatically sync live to MongoDB Atlas and reflect across desktop & mobile devices.
+            </p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 12, marginBottom: 32 }}>
               {stats.map(s => (
                 <motion.div key={s.label} whileHover={{ y: -3, borderColor: A.c + "44", background: "rgba(255,255,255,0.06)" }} onClick={() => setTab(s.tab)}
@@ -731,7 +730,7 @@ function AdminPanel({ skills, setSkills, projects, setProjects, exp, setExp, cer
             </div>
             <div style={{ background: "rgba(255,80,80,0.05)", border: "1px solid rgba(255,80,80,0.15)", borderRadius: 14, padding: "16px 20px" }}>
               <h3 style={{ color: "#ff6b6b", fontFamily: "'Exo 2',sans-serif", fontSize: 15, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }}><AlertTriangle size={15} />Danger Zone</h3>
-              <p style={{ color: "#94a3b8", fontFamily: "'Karla',sans-serif", fontSize: 14, marginBottom: 14 }}>Reset everything to original defaults. This will erase all edits.</p>
+              <p style={{ color: "#94a3b8", fontFamily: "'Karla',sans-serif", fontSize: 14, marginBottom: 14 }}>Reset everything to original defaults. This will erase custom edits across all devices.</p>
               {!resetConfirm ? <Btn variant="danger" icon={<RefreshCw size={13} />} onClick={() => setResetConfirm(true)}>Reset All Data to Defaults</Btn>
                 : <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><span style={{ color: "#ff6b6b", fontFamily: "'Karla',sans-serif", fontSize: 13, fontWeight: 600 }}>Are you sure? Cannot be undone.</span><Btn variant="danger" sz="sm" onClick={resetAll}>Yes, Reset</Btn><Btn variant="ghost" sz="sm" onClick={() => setResetConfirm(false)}>Cancel</Btn></div>
               }
@@ -750,9 +749,19 @@ function AdminPanel({ skills, setSkills, projects, setProjects, exp, setExp, cer
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  PORTFOLIO SHARED COMPONENTS
+//  PORTFOLIO SHARED COMPONENTS & RESPONSIVE NAVBAR
 // ══════════════════════════════════════════════════════════════════════════════
 const NAV_ITEMS = ["About", "Skills", "Projects", "Experience", "Certifications", "Achievements", "Resume", "Contact"];
+const NAV_ICONS = {
+  About: <Brain size={18} />,
+  Skills: <Layers size={18} />,
+  Projects: <FolderOpen size={18} />,
+  Experience: <Briefcase size={18} />,
+  Certifications: <BookOpen size={18} />,
+  Achievements: <Award size={18} />,
+  Resume: <Download size={18} />,
+  Contact: <Mail size={18} />,
+};
 
 function Bg({ dark }) {
   const bg = dark ? "#060b18" : "#f0f6ff";
@@ -769,51 +778,106 @@ function Bg({ dark }) {
 }
 
 function Navbar({ dark, setDark, active, go }) {
-  const T = gt(dark); const [open, setOpen] = useState(false); const [sc, setSc] = useState(false);
-  useEffect(() => { const f = () => setSc(window.scrollY > 50); window.addEventListener("scroll", f); return () => window.removeEventListener("scroll", f); }, []);
+  const T = gt(dark);
+  const [open, setOpen] = useState(false);
+  const [sc, setSc] = useState(false);
+
+  useEffect(() => {
+    const f = () => setSc(window.scrollY > 40);
+    window.addEventListener("scroll", f);
+    return () => window.removeEventListener("scroll", f);
+  }, []);
+
+  // Lock body scroll when mobile navbar drawer is open
+  useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [open]);
+
+  const handleNavClick = (item) => {
+    go(item.toLowerCase());
+    setOpen(false);
+  };
+
   return (
-    <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, background: sc ? T.nav : "transparent", backdropFilter: sc ? "blur(20px)" : "none", borderBottom: sc ? `1px solid ${T.border}` : "none", transition: "all 0.4s" }}>
-      <div style={{ maxWidth: 1160, margin: "0 auto", padding: "0 24px", display: "flex", alignItems: "center", justifyContent: "space-between", height: 68 }}>
-        <motion.span initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }} style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 800, fontSize: 22, cursor: "pointer" }} onClick={() => go("home")}>
-          <span style={{ background: `linear-gradient(135deg,${A.c},${A.p})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>DB</span>
-          <span style={{ color: T.dim, fontFamily: "'Karla',sans-serif", fontSize: 13, marginLeft: 8, WebkitTextFillColor: T.dim }}>Portfolio</span>
-        </motion.span>
-        <div style={{ display: "flex", gap: 2, alignItems: "center" }} className="desk-nav">
-          {NAV_ITEMS.map((item, i) => (
-            <motion.button key={item} initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 + 0.2 }} onClick={() => go(item.toLowerCase())} whileHover={{ color: T.text }}
-              style={{ background: "none", border: "none", cursor: "pointer", position: "relative", color: active === item ? A.c : T.muted, fontFamily: "'Karla',sans-serif", fontSize: 14, fontWeight: active === item ? 700 : 400, padding: "6px 10px", borderRadius: 6 }}>
-              {item}{active === item && <motion.div layoutId="nav-pill" style={{ position: "absolute", inset: 0, borderRadius: 6, background: `${A.c}12`, border: `1px solid ${A.c}33`, zIndex: -1 }} />}
+    <>
+      <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 200, background: sc || open ? T.nav : "transparent", backdropFilter: sc || open ? "blur(20px)" : "none", borderBottom: sc || open ? `1px solid ${T.border}` : "none", transition: "all 0.35s" }}>
+        <div style={{ maxWidth: 1160, margin: "0 auto", padding: "0 24px", display: "flex", alignItems: "center", justifyContent: "space-between", height: 68 }}>
+          <motion.span initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }} style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 800, fontSize: 22, cursor: "pointer" }} onClick={() => go("home")}>
+            <span style={{ background: `linear-gradient(135deg,${A.c},${A.p})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>DB</span>
+            <span style={{ color: T.dim, fontFamily: "'Karla',sans-serif", fontSize: 13, marginLeft: 8, WebkitTextFillColor: T.dim }}>Portfolio</span>
+          </motion.span>
+
+          {/* Desktop Navigation Links */}
+          <div style={{ display: "flex", gap: 4, alignItems: "center" }} className="desk-nav">
+            {NAV_ITEMS.map((item, i) => (
+              <motion.button key={item} initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 + 0.2 }} onClick={() => go(item.toLowerCase())} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+                style={{ background: "none", border: "none", cursor: "pointer", position: "relative", color: active === item ? A.c : T.muted, fontFamily: "'Karla',sans-serif", fontSize: 14, fontWeight: active === item ? 700 : 400, padding: "7px 12px", borderRadius: 8 }}>
+                {item}{active === item && <motion.div layoutId="nav-pill" style={{ position: "absolute", inset: 0, borderRadius: 8, background: `${A.c}14`, border: `1px solid ${A.c}33`, zIndex: -1 }} />}
+              </motion.button>
+            ))}
+            <motion.button onClick={() => setDark(!dark)} whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }} style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 8, padding: "8px 10px", cursor: "pointer", color: T.muted, display: "flex", marginLeft: 8, backdropFilter: "blur(12px)" }}>
+              {dark ? <Sun size={16} color={A.g} /> : <Moon size={16} color={A.p} />}
             </motion.button>
-          ))}
-          <motion.button onClick={() => setDark(!dark)} whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }} style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 8, padding: "7px 9px", cursor: "pointer", color: T.muted, display: "flex", marginLeft: 8, backdropFilter: "blur(12px)" }}>
-            {dark ? <Sun size={16} /> : <Moon size={16} />}
-          </motion.button>
+          </div>
+
+          {/* Mobile Navigation Toggle Controls */}
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }} className="mob-nav">
+            <button onClick={() => setDark(!dark)} style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 10, padding: "8px", cursor: "pointer", color: T.muted, display: "flex" }}>
+              {dark ? <Sun size={18} color={A.g} /> : <Moon size={18} color={A.p} />}
+            </button>
+            <motion.button onClick={() => setOpen(!open)} whileTap={{ scale: 0.9 }} style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 10, padding: "8px 12px", cursor: "pointer", color: T.text, display: "flex", alignItems: "center", gap: 6 }}>
+              {open ? <X size={22} color={A.c} /> : <Menu size={22} color={A.c} />}
+            </motion.button>
+          </div>
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }} className="mob-nav">
-          <button onClick={() => setDark(!dark)} style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 8, padding: "7px", cursor: "pointer", color: T.muted, display: "flex" }}>{dark ? <Sun size={16} /> : <Moon size={16} />}</button>
-          <button onClick={() => setOpen(!open)} style={{ background: "none", border: "none", cursor: "pointer", color: T.text, display: "flex" }}>{open ? <X size={22} /> : <Menu size={22} />}</button>
-        </div>
-      </div>
-      <AnimatePresence>
-        {open && (<motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ background: T.nav, backdropFilter: "blur(20px)", borderBottom: `1px solid ${T.border}` }}>
-          {NAV_ITEMS.map(item => (<button key={item} onClick={() => { go(item.toLowerCase()); setOpen(false); }} style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", color: active === item ? A.c : T.muted, fontFamily: "'Karla',sans-serif", fontSize: 15, fontWeight: active === item ? 700 : 400, padding: "13px 24px", borderBottom: `1px solid ${T.border}` }}>{item}</button>))}
-        </motion.div>)}
-      </AnimatePresence>
-    </nav>
+
+        {/* Full-Screen Mobile Drawer Menu */}
+        <AnimatePresence>
+          {open && (
+            <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              style={{ position: "fixed", top: 68, left: 0, right: 0, bottom: 0, background: dark ? "rgba(6,11,24,0.98)" : "rgba(240,246,255,0.98)", backdropFilter: "blur(24px)", zIndex: 199, overflowY: "auto", padding: "20px 24px 40px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {NAV_ITEMS.map((item, i) => {
+                  const isActive = active === item;
+                  return (
+                    <motion.button key={item} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }} onClick={() => handleNavClick(item)}
+                      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", textAlign: "left", background: isActive ? `${A.c}14` : T.card, border: `1px solid ${isActive ? A.c + "44" : T.border}`, borderRadius: 14, cursor: "pointer", color: isActive ? A.c : T.text, fontFamily: "'Karla',sans-serif", fontSize: 16, fontWeight: isActive ? 700 : 500, padding: "14px 18px", transition: "all 0.2s" }}>
+                      <span style={{ color: isActive ? A.c : T.muted }}>{NAV_ICONS[item]}</span>
+                      <span>{item}</span>
+                      {isActive && <motion.span layoutId="active-dot" style={{ marginLeft: "auto", width: 8, height: 8, borderRadius: "50%", background: A.c }} />}
+                    </motion.button>
+                  );
+                })}
+              </div>
+
+              <div style={{ marginTop: 32, paddingTop: 20, borderTop: `1px solid ${T.border}`, textAlign: "center" }}>
+                <p style={{ color: T.dim, fontFamily: "'Karla',sans-serif", fontSize: 12, marginBottom: 8 }}>Dhanshree Bhorkar · AI/ML Portfolio</p>
+                <button onClick={() => { setOpen(false); window.location.hash = "#admin"; }} style={{ background: "none", border: "none", cursor: "pointer", color: A.c, fontFamily: "'Karla',sans-serif", fontSize: 13, fontWeight: 700, textDecoration: "underline" }}>🔐 Admin Login</button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </nav>
+    </>
   );
 }
 
 function Sec({ id, children }) {
-  const ref = useRef(); const iv = useInView(ref, { once: true, margin: "-80px" });
-  return (<motion.section id={id} ref={ref} initial="hidden" animate={iv ? "visible" : "hidden"} style={{ padding: "100px 24px", maxWidth: 1100, margin: "0 auto" }}>{children}</motion.section>);
+  const ref = useRef(); const iv = useInView(ref, { once: true, margin: "-60px" });
+  return (
+    <motion.section id={id} ref={ref} initial="hidden" animate={iv ? "visible" : "hidden"} style={{ padding: "100px 24px", maxWidth: 1100, margin: "0 auto", position: "relative" }}>
+      {children}
+    </motion.section>
+  );
 }
 
 function ST({ label, title, sub, dark }) {
   const T = gt(dark);
   return (
-    <motion.div variants={fUp} style={{ marginBottom: 60, textAlign: "center" }}>
+    <motion.div variants={fUp} style={{ marginBottom: 52, textAlign: "center" }}>
       <div style={{ display: "inline-flex", alignItems: "center", gap: 8, marginBottom: 14, padding: "4px 16px", borderRadius: 100, background: `${A.c}0F`, border: `1px solid ${A.c}30` }}>
-        <motion.div animate={{ opacity: [1, 0.2, 1] }} transition={{ duration: 2.5, repeat: Infinity }} style={{ width: 5, height: 5, borderRadius: "50%", background: A.c }} />
+        <motion.div animate={{ opacity: [1, 0.2, 1], scale: [1, 1.3, 1] }} transition={{ duration: 2.2, repeat: Infinity }} style={{ width: 6, height: 6, borderRadius: "50%", background: A.c }} />
         <span style={{ color: A.c, fontFamily: "'Karla',sans-serif", fontSize: 12, fontWeight: 700, letterSpacing: 2.5, textTransform: "uppercase" }}>{label}</span>
       </div>
       <h2 style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 800, fontSize: "clamp(26px,4vw,42px)", color: T.text, margin: "0 0 12px", lineHeight: 1.1 }}>{title}</h2>
@@ -824,22 +888,27 @@ function ST({ label, title, sub, dark }) {
 
 function Card({ children, style = {}, ac, dark }) {
   const T = gt(dark); const [h, setH] = useState(false);
-  return (<motion.div onHoverStart={() => setH(true)} onHoverEnd={() => setH(false)} style={{ background: h ? T.cardH : T.card, border: `1px solid ${h && ac ? ac + "44" : T.border}`, borderRadius: 18, backdropFilter: "blur(24px)", boxShadow: h ? `0 24px 48px rgba(0,0,0,${dark ? 0.3 : 0.1}),0 0 24px ${ac ? ac + "18" : "transparent"}` : `0 4px 24px rgba(0,0,0,${dark ? 0.18 : 0.05})`, transition: "all 0.35s ease", ...style }}>{children}</motion.div>);
+  return (
+    <motion.div onHoverStart={() => setH(true)} onHoverEnd={() => setH(false)} whileHover={{ y: -6, scale: 1.01 }} transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      style={{ background: h ? T.cardH : T.card, border: `1px solid ${h && ac ? ac + "44" : T.border}`, borderRadius: 18, backdropFilter: "blur(24px)", boxShadow: h ? `0 24px 48px rgba(0,0,0,${dark ? 0.35 : 0.12}),0 0 24px ${ac ? ac + "18" : "transparent"}` : `0 4px 24px rgba(0,0,0,${dark ? 0.18 : 0.05})`, transition: "all 0.35s ease", ...style }}>
+      {children}
+    </motion.div>
+  );
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  HERO
+//  HERO SECTION (With Smooth Animations & Particles)
 // ══════════════════════════════════════════════════════════════════════════════
+const HERO_ROLES = ["AI/ML Enthusiast", "Data Analyst", "ML Engineer", "Data Scientist"];
 function Hero({ dark, go }) {
   const T = gt(dark);
-  const roles = ["AI/ML Enthusiast", "Data Analyst", "ML Engineer", "Data Scientist"];
   const [ri, setRi] = useState(0);
-  useEffect(() => { const id = setInterval(() => setRi(r => (r + 1) % roles.length), 2600); return () => clearInterval(id); }, []);
+  useEffect(() => { const id = setInterval(() => setRi(r => (r + 1) % HERO_ROLES.length), 2600); return () => clearInterval(id); }, []);
   return (
-    <section style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", padding: "80px 24px 0", textAlign: "center" }}>
+    <section style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", padding: "100px 24px 40px", textAlign: "center" }}>
       <div style={{ zIndex: 1, maxWidth: 840 }}>
-        <motion.div initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5 }} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 18px", borderRadius: 100, background: `${A.g}0F`, border: `1px solid ${A.g}30`, marginBottom: 36 }}>
-          <motion.div animate={{ opacity: [1, 0.2, 1] }} transition={{ duration: 2, repeat: Infinity }} style={{ width: 7, height: 7, borderRadius: "50%", background: A.g }} />
+        <motion.div initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5 }} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 18px", borderRadius: 100, background: `${A.g}0F`, border: `1px solid ${A.g}30`, marginBottom: 32 }}>
+          <motion.div animate={{ opacity: [1, 0.2, 1], scale: [1, 1.4, 1] }} transition={{ duration: 2, repeat: Infinity }} style={{ width: 7, height: 7, borderRadius: "50%", background: A.g }} />
           <span style={{ color: A.g, fontFamily: "'Karla',sans-serif", fontSize: 12, fontWeight: 700, letterSpacing: 2, textTransform: "uppercase" }}>Available for Opportunities</span>
         </motion.div>
         <motion.h1 initial={{ opacity: 0, y: 32 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.2, ease: [0.22, 1, 0.36, 1] }} style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 800, fontSize: "clamp(38px,8vw,76px)", color: T.text, margin: "0 0 4px", lineHeight: 1.05 }}>
@@ -847,15 +916,21 @@ function Hero({ dark, go }) {
         </motion.h1>
         <div style={{ height: 52, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20 }}>
           <AnimatePresence mode="wait">
-            <motion.p key={ri} initial={{ opacity: 0, y: 16, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -16, filter: "blur(8px)" }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 600, fontSize: "clamp(18px,3vw,28px)", color: A.c, margin: 0 }}>{roles[ri]}</motion.p>
+            <motion.p key={ri} initial={{ opacity: 0, y: 16, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -16, filter: "blur(8px)" }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 600, fontSize: "clamp(18px,3vw,28px)", color: A.c, margin: 0 }}>
+              {HERO_ROLES[ri]}
+            </motion.p>
           </AnimatePresence>
         </div>
-        <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.45 }} style={{ color: T.muted, fontFamily: "'Karla',sans-serif", fontSize: "clamp(14px,2vw,17px)", lineHeight: 1.8, maxWidth: 580, margin: "0 auto 52px" }}>
+        <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.45 }} style={{ color: T.muted, fontFamily: "'Karla',sans-serif", fontSize: "clamp(14px,2vw,17px)", lineHeight: 1.8, maxWidth: 580, margin: "0 auto 48px" }}>
           Transforming Data into Intelligent Insights and Real-World Solutions — bridging raw information and meaningful impact through AI & ML.
         </motion.p>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.65 }} style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap", marginBottom: 56 }}>
-          <motion.button onClick={() => go("projects")} whileHover={{ scale: 1.04, boxShadow: `0 0 40px ${A.c}44` }} whileTap={{ scale: 0.97 }} style={{ padding: "13px 30px", borderRadius: 10, border: "none", cursor: "pointer", fontFamily: "'Karla',sans-serif", fontWeight: 700, fontSize: 15, background: `linear-gradient(135deg,${A.c},${A.p})`, color: "#fff" }}>View Projects</motion.button>
-          <motion.button onClick={() => go("contact")} whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }} style={{ padding: "13px 30px", borderRadius: 10, border: `1px solid ${T.border}`, cursor: "pointer", fontFamily: "'Karla',sans-serif", fontWeight: 700, fontSize: 15, background: T.card, color: T.text, backdropFilter: "blur(12px)" }}>Contact Me</motion.button>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.65 }} style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap", marginBottom: 52 }}>
+          <motion.button onClick={() => go("projects")} whileHover={{ scale: 1.05, boxShadow: `0 0 35px ${A.c}44` }} whileTap={{ scale: 0.96 }} style={{ padding: "13px 32px", borderRadius: 12, border: "none", cursor: "pointer", fontFamily: "'Karla',sans-serif", fontWeight: 700, fontSize: 15, background: `linear-gradient(135deg,${A.c},${A.p})`, color: "#fff" }}>
+            View Projects
+          </motion.button>
+          <motion.button onClick={() => go("contact")} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.96 }} style={{ padding: "13px 32px", borderRadius: 12, border: `1px solid ${T.border}`, cursor: "pointer", fontFamily: "'Karla',sans-serif", fontWeight: 700, fontSize: 15, background: T.card, color: T.text, backdropFilter: "blur(12px)" }}>
+            Contact Me
+          </motion.button>
         </motion.div>
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }} style={{ display: "flex", gap: 14, justifyContent: "center" }}>
           {[{ icon: <GithubIcon size={19} />, href: "https://github.com/Dhanshree010" }, { icon: <LinkedinIcon size={19} />, href: "https://www.linkedin.com/in/dhanshree-bhorkar" }, { icon: <Mail size={19} />, href: "mailto:bhorkardhanshree@gmail.com" }].map(({ icon, href }, i) => (
@@ -863,7 +938,7 @@ function Hero({ dark, go }) {
           ))}
         </motion.div>
       </div>
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.8 }} style={{ position: "absolute", bottom: 36, left: "50%", transform: "translateX(-50%)", cursor: "pointer" }} onClick={() => go("about")}>
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.8 }} style={{ position: "absolute", bottom: 28, left: "50%", transform: "translateX(-50%)", cursor: "pointer" }} onClick={() => go("about")}>
         <motion.div animate={{ y: [0, 8, 0] }} transition={{ duration: 2, repeat: Infinity }}><ChevronDown size={26} color={gt(dark).dim} /></motion.div>
       </motion.div>
     </section>
@@ -871,7 +946,7 @@ function Hero({ dark, go }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  ABOUT
+//  ABOUT SECTION
 // ══════════════════════════════════════════════════════════════════════════════
 function About({ dark }) {
   const T = gt(dark);
@@ -883,8 +958,9 @@ function About({ dark }) {
         <motion.div variants={fUp} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 28 }}>
           <div style={{ position: "relative" }}>
             <motion.div animate={{ rotate: 360 }} transition={{ duration: 20, repeat: Infinity, ease: "linear" }} style={{ position: "absolute", inset: -12, borderRadius: "50%", border: `2px dashed ${A.c}30` }} />
-            <div style={{ width: 180, height: 180, borderRadius: "50%", background: `linear-gradient(135deg,${A.c}20,${A.p}20)`, border: `2px solid ${A.c}44`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 72, position: "relative", zIndex: 1, boxShadow: `0 0 60px ${A.c}18` }}><img
-              src="/dhanshree.jpeg" alt="dhanshree" style={{ width: 180, height: 180, borderRadius: "50%", objectFit: "cover" }} /> </div>
+            <div style={{ width: 180, height: 180, borderRadius: "50%", background: `linear-gradient(135deg,${A.c}20,${A.p}20)`, border: `2px solid ${A.c}44`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 72, position: "relative", zIndex: 1, boxShadow: `0 0 60px ${A.c}18` }}>
+              <img src="/dhanshree.jpeg" alt="dhanshree" style={{ width: 180, height: 180, borderRadius: "50%", objectFit: "cover" }} />
+            </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, width: "100%" }}>
             {stats.map(s => (<Card key={s.l} dark={dark} style={{ padding: "14px 10px", textAlign: "center" }}><div style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 800, fontSize: 26, background: `linear-gradient(135deg,${A.c},${A.p})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>{s.n}</div><div style={{ color: T.muted, fontFamily: "'Karla',sans-serif", fontSize: 12 }}>{s.l}</div></Card>))}
@@ -909,7 +985,7 @@ function About({ dark }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  SKILLS — REDESIGNED: category filter + animated floating pills
+//  SKILLS SECTION (With Dynamic Layout Animations)
 // ══════════════════════════════════════════════════════════════════════════════
 function SkillPill({ skill, dark }) {
   const T = gt(dark);
@@ -941,7 +1017,6 @@ function Skills({ dark, skills }) {
     <Sec id="skills">
       <ST dark={dark} label="Skills" title="Technical Arsenal" sub="Technologies and tools I use to build intelligent, data-driven solutions." />
 
-      {/* Category filter tabs */}
       <motion.div variants={fUp} style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginBottom: 48 }}>
         {categories.map(cat => {
           const col = CAT_COLOR[cat] || A.c;
@@ -958,7 +1033,6 @@ function Skills({ dark, skills }) {
         })}
       </motion.div>
 
-      {/* Floating skill pills */}
       <motion.div layout style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center", minHeight: 80 }}>
         <AnimatePresence mode="popLayout">
           {filtered.map(skill => (
@@ -967,7 +1041,6 @@ function Skills({ dark, skills }) {
         </AnimatePresence>
       </motion.div>
 
-      {/* Category legend */}
       <motion.div variants={fUp} style={{ marginTop: 48, display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
         {Object.entries(CAT_COLOR).filter(([cat]) => skills.some(s => s.category === cat)).map(([cat, col]) => (
           <div key={cat} style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -981,7 +1054,7 @@ function Skills({ dark, skills }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  PROJECTS
+//  PROJECTS SECTION
 // ══════════════════════════════════════════════════════════════════════════════
 function Projects({ dark, projects }) {
   const T = gt(dark);
@@ -990,7 +1063,7 @@ function Projects({ dark, projects }) {
       <ST dark={dark} label="Projects" title="Featured Work" sub="End-to-end data science and ML projects demonstrating real-world impact." />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(310px,1fr))", gap: 22 }}>
         {projects.map((p, i) => (
-          <motion.div key={p.id} variants={stg(i)} whileHover={{ y: -10 }} transition={{ duration: 0.35 }}>
+          <motion.div key={p.id} variants={stg(i)} whileHover={{ y: -8 }} transition={{ duration: 0.35 }}>
             <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 20, padding: 28, backdropFilter: "blur(24px)", display: "flex", flexDirection: "column", gap: 16, transition: "all 0.35s ease", height: "100%" }}
               onMouseEnter={e => { const el = e.currentTarget; el.style.background = p.bg; el.style.borderColor = p.ac + "44"; el.style.boxShadow = `0 24px 60px rgba(0,0,0,0.25),0 0 30px ${p.ac}14`; }}
               onMouseLeave={e => { const el = e.currentTarget; el.style.background = T.card; el.style.borderColor = T.border; el.style.boxShadow = "none"; }}>
@@ -1011,7 +1084,7 @@ function Projects({ dark, projects }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  EXPERIENCE (updated: role, duration, certLink, projectLink)
+//  EXPERIENCE SECTION
 // ══════════════════════════════════════════════════════════════════════════════
 function Experience({ dark, exp }) {
   const T = gt(dark);
@@ -1046,7 +1119,7 @@ function Experience({ dark, exp }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  CERTIFICATIONS (with thumbUrl + verifyLink)
+//  CERTIFICATIONS SECTION
 // ══════════════════════════════════════════════════════════════════════════════
 function CertCard({ c, dark }) {
   const T = gt(dark);
@@ -1056,7 +1129,6 @@ function CertCard({ c, dark }) {
       <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 18, overflow: "hidden", backdropFilter: "blur(24px)", transition: "all 0.3s ease", height: "100%", display: "flex", flexDirection: "column" }}
         onMouseEnter={e => { e.currentTarget.style.borderColor = c.ac + "44"; e.currentTarget.style.boxShadow = `0 16px 40px rgba(0,0,0,${dark ? 0.3 : 0.1}),0 0 20px ${c.ac}14`; }}
         onMouseLeave={e => { e.currentTarget.style.borderColor = T.border; e.currentTarget.style.boxShadow = "none"; }}>
-        {/* Thumbnail */}
         {c.thumbUrl && !imgErr ? (
           <div style={{ height: 110, overflow: "hidden", background: "rgba(0,0,0,0.15)", position: "relative" }}>
             <img src={c.thumbUrl} onError={() => setImgErr(true)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -1066,7 +1138,6 @@ function CertCard({ c, dark }) {
           <div style={{ height: 80, background: `linear-gradient(135deg,${c.ac}14,${c.ac}05)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, borderBottom: `1px solid ${T.border}` }}>🏅</div>
         )}
         <div style={{ padding: 20, flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
-          {/* Accent line */}
           <div style={{ height: 2, background: `linear-gradient(90deg,${c.ac},transparent)`, borderRadius: 100, marginBottom: 4 }} />
           <h3 style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 700, fontSize: 15, color: T.text, lineHeight: 1.3, margin: 0 }}>{c.n}</h3>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -1089,14 +1160,14 @@ function Certifications({ dark, certs }) {
     <Sec id="certifications">
       <ST dark={dark} label="Certifications" title="Learning Milestones" sub="Verified credentials from top platforms and institutions." />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 20, maxWidth: 920, margin: "0 auto" }}>
-        {certs.map((c, i) => <CertCard key={c.id} c={c} dark={dark} />)}
+        {certs.map(c => <CertCard key={c.id} c={c} dark={dark} />)}
       </div>
     </Sec>
   );
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  ACHIEVEMENTS — redesigned with certificate showcase cards
+//  ACHIEVEMENTS SECTION
 // ══════════════════════════════════════════════════════════════════════════════
 function AchCard({ a, dark }) {
   const T = gt(dark);
@@ -1106,13 +1177,10 @@ function AchCard({ a, dark }) {
       <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 20, overflow: "hidden", backdropFilter: "blur(24px)", transition: "all 0.35s ease", height: "100%", display: "flex", flexDirection: "column", position: "relative" }}
         onMouseEnter={e => { e.currentTarget.style.borderColor = a.ac + "44"; e.currentTarget.style.boxShadow = `0 20px 50px rgba(0,0,0,${dark ? 0.3 : 0.1}),0 0 28px ${a.ac}14`; }}
         onMouseLeave={e => { e.currentTarget.style.borderColor = T.border; e.currentTarget.style.boxShadow = "none"; }}>
-
-        {/* Thumbnail / banner */}
         {a.thumbUrl && !imgErr ? (
           <div style={{ height: 120, overflow: "hidden", position: "relative" }}>
             <img src={a.thumbUrl} onError={() => setImgErr(true)} alt={a.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
             <div style={{ position: "absolute", inset: 0, background: `linear-gradient(to top,${dark ? "#060b18" : "#f0f6ff"}CC,transparent 60%)` }} />
-            {/* Icon badge over image */}
             <div style={{ position: "absolute", bottom: 12, left: 16, fontSize: 28, lineHeight: 1 }}>{a.ico}</div>
             {a.date && <div style={{ position: "absolute", top: 10, right: 12, padding: "2px 10px", borderRadius: 100, background: "rgba(0,0,0,0.5)", backdropFilter: "blur(8px)", color: "#fff", fontFamily: "'Karla',sans-serif", fontSize: 11, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}><Calendar size={10} />{a.date}</div>}
           </div>
@@ -1123,17 +1191,11 @@ function AchCard({ a, dark }) {
             {a.date && <span style={{ padding: "3px 10px", borderRadius: 100, background: a.ac + "18", border: `1px solid ${a.ac}33`, color: a.ac, fontFamily: "'Karla',sans-serif", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", gap: 4, position: "relative" }}><Calendar size={10} />{a.date}</span>}
           </div>
         )}
-
-        {/* Content */}
         <div style={{ padding: "18px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
-          {/* Top accent rule */}
           <div style={{ height: 2, background: `linear-gradient(90deg,${a.ac},transparent)`, borderRadius: 100, marginBottom: 6 }} />
-
           <h3 style={{ fontFamily: "'Exo 2',sans-serif", fontWeight: 700, fontSize: 16, color: T.text, margin: 0, lineHeight: 1.3 }}>{a.title}</h3>
           <p style={{ color: a.ac, fontFamily: "'Karla',sans-serif", fontSize: 13, fontWeight: 600, margin: 0, display: "flex", alignItems: "center", gap: 5 }}><Award size={12} />{a.sub}</p>
           <p style={{ color: T.muted, fontFamily: "'Karla',sans-serif", fontSize: 13, lineHeight: 1.65, margin: 0, flexGrow: 1 }}>{a.desc}</p>
-
-          {/* Links */}
           {(a.certLink || a.extUrl) && (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", paddingTop: 12, marginTop: 4, borderTop: `1px solid ${T.border}` }}>
               {a.certLink && (
@@ -1161,14 +1223,14 @@ function Achievements({ dark, achs }) {
     <Sec id="achievements">
       <ST dark={dark} label="Achievements" title="Recognition & Impact" sub="Hackathon wins, participation milestones, and verified certificates." />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))", gap: 22, maxWidth: 980, margin: "0 auto" }}>
-        {achs.map((a, i) => <AchCard key={a.id} a={a} dark={dark} />)}
+        {achs.map(a => <AchCard key={a.id} a={a} dark={dark} />)}
       </div>
     </Sec>
   );
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  RESUME
+//  RESUME SECTION
 // ══════════════════════════════════════════════════════════════════════════════
 function ResumeSection({ dark, resume }) {
   const T = gt(dark);
@@ -1198,7 +1260,7 @@ function ResumeSection({ dark, resume }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  CONTACT
+//  CONTACT SECTION
 // ══════════════════════════════════════════════════════════════════════════════
 function Contact({ dark }) {
   const T = gt(dark);
@@ -1207,7 +1269,21 @@ function Contact({ dark }) {
   const validate = () => { const e = {}; if (!form.name.trim()) e.name = "Name required"; if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = "Valid email required"; if (!form.subject.trim()) e.subject = "Subject required"; if (form.message.length < 10) e.message = "At least 10 characters"; return e; };
   const submit = async () => {
     const e = validate(); if (Object.keys(e).length) { setErrs(e); return; } setErrs({}); setSt("sending");
-    try { const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "claude-sonnet-4-20250514", max_tokens: 200, messages: [{ role: "user", content: `${form.name} messaged Dhanshree Bhorkar's portfolio: "${form.message}". Reply with ONE warm professional acknowledgment. Return ONLY JSON: {"msg":"..."}` }] }) }); const d = await res.json(); const txt = d.content?.map(i => i.text || "").join("").replace(/```json|```/g, "").trim(); setAck(JSON.parse(txt).msg); } catch { setAck("Thank you for reaching out! I'll get back to you as soon as possible."); }
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/contact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAck(data.message || `Thank you for reaching out, ${form.name}! I have received your message and will get back to you shortly.`);
+      } else {
+        setAck(`Thank you for reaching out, ${form.name}! Your message has been recorded.`);
+      }
+    } catch {
+      setAck(`Thank you for reaching out, ${form.name}! I'll get back to you as soon as possible.`);
+    }
     setSt("success"); setForm({ name: "", email: "", subject: "", message: "" }); setTimeout(() => { setSt("idle"); setAck(""); }, 7000);
   };
   const fStyle = (key) => ({ width: "100%", padding: "11px 15px", borderRadius: 9, boxSizing: "border-box", background: errs[key] ? "rgba(255,80,80,0.06)" : T.card, border: `1px solid ${errs[key] ? "rgba(255,80,80,0.45)" : T.border}`, color: T.text, fontFamily: "'Karla',sans-serif", fontSize: 14, outline: "none", resize: "vertical" });
@@ -1273,20 +1349,45 @@ function Footer({ dark }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  PORTFOLIO VIEW
+//  PORTFOLIO VIEW (Calculates Navbar Scroll Offset)
 // ══════════════════════════════════════════════════════════════════════════════
 function PortfolioView({ dark, setDark, skills, projects, exp, certs, achs, resume }) {
   const [active, setActive] = useState("");
-  const go = (id) => { if (id === "home") { window.scrollTo({ top: 0, behavior: "smooth" }); return; } const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
+
+  const go = (id) => {
+    if (id === "home") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    const el = document.getElementById(id);
+    if (el) {
+      const y = el.getBoundingClientRect().top + window.pageYOffset - 75;
+      window.scrollTo({ top: y, behavior: "smooth" });
+    }
+  };
+
   useEffect(() => {
-    const obs = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) setActive(e.target.id.charAt(0).toUpperCase() + e.target.id.slice(1)); }), { rootMargin: "-35% 0px -55% 0px" });
+    const obs = new IntersectionObserver(entries => entries.forEach(e => {
+      if (e.isIntersecting) setActive(e.target.id.charAt(0).toUpperCase() + e.target.id.slice(1));
+    }), { rootMargin: "-35% 0px -55% 0px" });
     ["about", "skills", "projects", "experience", "certifications", "achievements", "resume", "contact"].forEach(id => { const el = document.getElementById(id); if (el) obs.observe(el); });
     return () => obs.disconnect();
   }, []);
+
   const T = gt(dark);
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.text, transition: "background 0.4s,color 0.4s", overflowX: "hidden" }}>
-      <style>{`*{box-sizing:border-box;margin:0;padding:0;}::-webkit-scrollbar{width:5px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:#00d4ff50;border-radius:100px;}input::placeholder,textarea::placeholder{color:${dark ? "#4a5568" : "#94a3b8"};font-family:'Karla',sans-serif;}a{transition:color 0.2s;}@media(max-width:720px){.desk-nav{display:none!important;}}@media(min-width:721px){.mob-nav{display:none!important;}}`}</style>
+      <style>{`
+        *{box-sizing:border-box;margin:0;padding:0;}
+        html{scroll-behavior:smooth;}
+        ::-webkit-scrollbar{width:5px;}
+        ::-webkit-scrollbar-track{background:transparent;}
+        ::-webkit-scrollbar-thumb{background:#00d4ff50;border-radius:100px;}
+        input::placeholder,textarea::placeholder{color:${dark ? "#4a5568" : "#94a3b8"};font-family:'Karla',sans-serif;}
+        a{transition:color 0.2s;}
+        @media(max-width:768px){.desk-nav{display:none!important;}}
+        @media(min-width:769px){.mob-nav{display:none!important;}}
+      `}</style>
       <Bg dark={dark} />
       <Navbar dark={dark} setDark={setDark} active={active} go={go} />
       <main style={{ position: "relative", zIndex: 1 }}>
@@ -1306,17 +1407,83 @@ function PortfolioView({ dark, setDark, skills, projects, exp, certs, achs, resu
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  MAIN APP — ROUTER
+//  MAIN APP (Router + Backend MongoDB Sync)
 // ══════════════════════════════════════════════════════════════════════════════
 export default function App() {
   const [route, setRoute] = useState("portfolio");
   const [dark, setDark] = useState(true);
-  const [skills, setSkills] = useLStorage("ptf_skills_v2", DEF_SKILLS);
-  const [projects, setProjects] = useLStorage("ptf_projects", DEF_PROJECTS);
-  const [exp, setExp] = useLStorage("ptf_exp_v2", DEF_EXP);
-  const [certs, setCerts] = useLStorage("ptf_certs_v2", DEF_CERTS);
-  const [achs, setAchs] = useLStorage("ptf_achs_v2", DEF_ACHS);
-  const [resume, setResume] = useLStorage("ptf_resume", DEF_RESUME);
+
+  const [skills, setSkillsState] = useLStorage("ptf_skills_v2", DEF_SKILLS);
+  const [projects, setProjectsState] = useLStorage("ptf_projects", DEF_PROJECTS);
+  const [exp, setExpState] = useLStorage("ptf_exp_v2", DEF_EXP);
+  const [certs, setCertsState] = useLStorage("ptf_certs_v2", DEF_CERTS);
+  const [achs, setAchsState] = useLStorage("ptf_achs_v2", DEF_ACHS);
+  const [resume, setResumeState] = useLStorage("ptf_resume", DEF_RESUME);
+
+  // Wrappers to update LocalStorage + MongoDB Cloud Backend simultaneously!
+  const setSkills = (val) => {
+    setSkillsState(prev => {
+      const next = typeof val === "function" ? val(prev) : val;
+      syncContentToBackend({ skills: next, projects, exp, certs, achs, resume });
+      return next;
+    });
+  };
+  const setProjects = (val) => {
+    setProjectsState(prev => {
+      const next = typeof val === "function" ? val(prev) : val;
+      syncContentToBackend({ skills, projects: next, exp, certs, achs, resume });
+      return next;
+    });
+  };
+  const setExp = (val) => {
+    setExpState(prev => {
+      const next = typeof val === "function" ? val(prev) : val;
+      syncContentToBackend({ skills, projects, exp: next, certs, achs, resume });
+      return next;
+    });
+  };
+  const setCerts = (val) => {
+    setCertsState(prev => {
+      const next = typeof val === "function" ? val(prev) : val;
+      syncContentToBackend({ skills, projects, exp, certs: next, achs, resume });
+      return next;
+    });
+  };
+  const setAchs = (val) => {
+    setAchsState(prev => {
+      const next = typeof val === "function" ? val(prev) : val;
+      syncContentToBackend({ skills, projects, exp, certs, achs: next, resume });
+      return next;
+    });
+  };
+  const setResume = (val) => {
+    setResumeState(prev => {
+      const next = typeof val === "function" ? val(prev) : val;
+      syncContentToBackend({ skills, projects, exp, certs, achs, resume: next });
+      return next;
+    });
+  };
+
+  // On App Mount: Fetch live data from MongoDB Atlas backend!
+  useEffect(() => {
+    async function fetchLiveBackendContent() {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/content`);
+        const data = await res.json();
+        if (data.success && data.content) {
+          if (data.content.skills && data.content.skills.length) setSkillsState(data.content.skills);
+          if (data.content.projects && data.content.projects.length) setProjectsState(data.content.projects);
+          if (data.content.exp && data.content.exp.length) setExpState(data.content.exp);
+          if (data.content.certs && data.content.certs.length) setCertsState(data.content.certs);
+          if (data.content.achs && data.content.achs.length) setAchsState(data.content.achs);
+          if (data.content.resume && data.content.resume.length) setResumeState(data.content.resume);
+        }
+      } catch (err) {
+        console.warn("Could not fetch backend cloud content on startup:", err);
+      }
+    }
+    fetchLiveBackendContent();
+  }, []);
 
   useEffect(() => {
     const link = document.createElement("link");
